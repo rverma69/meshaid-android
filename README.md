@@ -1,32 +1,65 @@
 # MeshAid
 
-MeshAid is an experimental, offline-first Android messenger for nearby communication when mobile data or internet access is unavailable. Version 0.4.3 separates communication into a clearly public lobby, encrypted direct messages, and QR-approved Trusted Circles.
+> **No mobile signal. No server. Still connected.**
+
+MeshAid turns nearby Android phones into a Bluetooth Low Energy mesh for local messaging without mobile data, Wi-Fi, an account, or a central server. Messages can hop between participating MeshAid devices to reach people beyond a single Bluetooth connection.
+
+Use the Public Lobby for nearby announcements, switch to end-to-end encrypted Direct Messages for private conversations, or create a QR-approved encrypted Trusted Circle for your group.
+
+**[Download MeshAid for Android](../../releases)** · Android 8.0 or newer
+
+## Built for places the internet does not reach
+
+- **Internet blackouts and mobile-data outages** — keep nearby people connected when ordinary online messaging is unavailable.
+- **Hiking, trekking, and camping** — coordinate with a group in remote areas with weak or nonexistent coverage.
+- **Crowded events and temporary sites** — communicate locally at festivals, camps, campuses, and community gatherings.
+- **Local emergency coordination** — exchange nearby updates when centralized infrastructure is unavailable or overloaded.
+
+MeshAid does not require GPS and cannot restore internet access. It also cannot defeat Bluetooth/radio jamming: every relay must be a nearby device running a compatible MeshAid version, and practical range depends on phones, obstacles, interference, and terrain.
+
+## Public when you want it, encrypted when you need it
+
+| Mode | Who can read it? | Protection |
+| --- | --- | --- |
+| **Public Lobby** | Anyone reachable through the local mesh | Messages are signed and rate-limited, but intentionally public |
+| **Direct Messages** | Only the two endpoint devices | End-to-end encrypted through recipient-bound Noise sessions |
+| **Trusted Circles** | Only QR-approved member devices | End-to-end encrypted group messaging with signed membership and key rotation |
+
+Trusted Circles use an in-person, three-step QR process. The organizer sees the joining device's fingerprint and must explicitly approve it before that device receives the Circle key.
+
+## How the mesh works
+
+1. Install MeshAid and enable Bluetooth/Nearby Devices.
+2. Nearby MeshAid phones discover one another automatically.
+3. Each participating phone can relay packets, extending the path across the group.
+4. Choose the Public Lobby, a private Direct Message, or a QR-approved Trusted Circle.
+
+No phone number, email address, internet account, analytics SDK, or Android Internet permission is required.
+
+## Download and install
+
+Testing builds are published on the repository's **[GitHub Releases page](../../releases)**. For most modern Android phones, download the `debug-arm64` APK. Use the larger `debug-universal` APK only when the device architecture is unknown.
+
+Before installing, compare the APK's SHA-256 digest with the release checksum file and confirm that the release was produced by the tagged source and GitHub provenance attestation. Android may ask the user to allow installs from the browser or file manager used to open the APK.
+
+The development APK is signed with Android's standard debug certificate. Android will not upgrade it to a production-signed APK with a different certificate. Existing testers must export anything they need, uninstall the debug build, and then install the first production-signed public beta; uninstalling deletes local app data and Circle keys.
 
 ## Safety status
 
-**Do not describe this build as proven safe for protests or other high-risk use.** It has not received an independent security audit or a real multi-device adversarial field test. Treat it as an engineering MVP until both are complete.
+**Version 0.4.3 is an unaudited, debug-signed testing release—not a claim of safety for protests or other high-risk use.** Keep it labelled as a pre-release until an independent security review and adversarial multi-device field test are complete.
 
-- No account, phone number, central server, analytics SDK, or Android internet socket permission.
 - Bluetooth LE is the only enabled transport in the MeshAid interface in version 0.4.
 - Android 12+ uses Nearby Devices and does not request location.
 - Android 8–11 requires foreground location permission because Android gates BLE scanning behind it. MeshAid does not read or transmit GPS coordinates.
 - The Public Lobby is readable and recordable by anyone reachable through the mesh. Signed aliases prevent message tampering but do not verify a real-world identity.
 - Trusted Circles encrypt messages to a QR-approved group. The first invite QR contains no group key; admission requires a join request, explicit organizer approval, and a device-bound encrypted welcome QR.
-- Trusted Circle keys and saved circle messages are stored in an authenticated encrypted file whose non-exportable AES key lives in Android Keystore.
-- The APK contains no shared master key. Circle, member, and session secrets are generated on-device; the release-signing key is never embedded in the app or repository.
+- Trusted Circle keys and saved Circle messages are stored in an authenticated encrypted file whose non-exportable AES key lives in Android Keystore.
+- The APK contains no shared master key. Circle, member, and session secrets are generated on-device; signing keys are never embedded in the repository.
 - Backups and device-transfer of app data are disabled. The official UI blocks screenshots, insecure displays, and third-party overlays where Android supports those controls.
 - BLE/Noise transport identities and public-lobby signing keys rotate on each fresh app process. Each Trusted Circle uses separate member keys.
-- The profile screen includes a private-data wipe for circle keys, saved circle messages, invites, and username.
+- The profile screen includes a private-data wipe for Circle keys, saved Circle messages, invites, and username.
 
 Read [SECURITY.md](SECURITY.md) before testing.
-
-## Download and install
-
-Signed public-beta builds are published on the repository's [GitHub Releases page](../../releases/latest). For most Android phones, download the `arm64-v8a` APK; use the universal APK only when the device architecture is unknown.
-
-Before installing, compare the APK's SHA-256 digest with the release checksum file and confirm that the release was produced by the tagged source and GitHub provenance attestation. Android may ask the user to allow installs from the browser or file manager used to open the APK.
-
-The development APK is signed with Android's standard debug certificate. Android will not upgrade it to a production-signed APK with a different certificate. Existing testers must export anything they need, uninstall the debug build, and then install the first production-signed public beta; uninstalling deletes local app data and Circle keys.
 
 ## Current features
 
