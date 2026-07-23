@@ -1,0 +1,208 @@
+name: Signed public beta release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, for example v0.4.3
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    name: Test and build unsigned release APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Checkout tagged source without persisted credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@90ddb51e90a5fd9ba75f40cf85156b7b41bf76a3 # v6
+        with:
+          cache-provider: basic
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Verify tag matches app version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          test -n "$VERSION"
+          if [ "v$VERSION" != "$RELEASE_TAG" ]; then
+            echo "Tag $RELEASE_TAG does not match app version v$VERSION" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Test and build unsigned release APKs
+        run: ./gradlew testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Stage exact unsigned outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/release/app-*-release-unsigned.apk)
+          if [ "${#apks[@]}" -ne 5 ]; then
+            echo "Expected five unsigned APK outputs; found ${#apks[@]}." >&2
+            find app/build/outputs/apk/release -maxdepth 1 -type f -print
+            exit 1
+          fi
+          mkdir -p unsigned
+          cp "${apks[@]}" unsigned/
+          cp RELEASE_NOTES.md unsigned/
+
+      - name: Upload unsigned handoff artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MeshAid-${{ steps.version.outputs.version }}-unsigned
+          path: unsigned/*
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-and-release:
+    name: Sign, attest, and publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      MESHAID_VERSION: ${{ needs.build.outputs.version }}
+
+    steps:
+      # This job deliberately does not check out or execute repository source. A malicious
+      # Gradle/build-script change therefore cannot read or copy the protected signing key.
+      - name: Download unsigned handoff artifact
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: MeshAid-${{ needs.build.outputs.version }}-unsigned
+          path: unsigned
+
+      - name: Set up JDK 17 for apksigner
+        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Restore protected signing keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MESHAID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/meshaid-release.jks"
+          chmod 600 "$RUNNER_TEMP/meshaid-release.jks"
+
+      - name: Sign and verify release artifacts
+        shell: bash
+        env:
+          MESHAID_SIGNING_STORE_PASSWORD: ${{ secrets.MESHAID_KEYSTORE_PASSWORD }}
+          MESHAID_SIGNING_KEY_ALIAS: ${{ secrets.MESHAID_KEY_ALIAS }}
+          MESHAID_SIGNING_KEY_PASSWORD: ${{ secrets.MESHAID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for value in "$MESHAID_SIGNING_STORE_PASSWORD" "$MESHAID_SIGNING_KEY_ALIAS" "$MESHAID_SIGNING_KEY_PASSWORD"; do
+            test -n "$value"
+          done
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          test -x "$AAPT"
+          mapfile -d '' apks < <(find unsigned -type f -name 'app-*-release-unsigned.apk' -print0 | sort -z)
+          if [ "${#apks[@]}" -ne 5 ]; then
+            echo "Expected five unsigned APK inputs; found ${#apks[@]}." >&2
+            exit 1
+          fi
+          mkdir -p release
+          for source in "${apks[@]}"; do
+            base="$(basename "$source")"
+            architecture="${base#app-}"
+            architecture="${architecture%-release-unsigned.apk}"
+            destination="release/MeshAid-${MESHAID_VERSION}-${architecture}.apk"
+            "$APKSIGNER" sign \
+              --ks "$RUNNER_TEMP/meshaid-release.jks" \
+              --ks-key-alias "$MESHAID_SIGNING_KEY_ALIAS" \
+              --ks-pass env:MESHAID_SIGNING_STORE_PASSWORD \
+              --key-pass env:MESHAID_SIGNING_KEY_PASSWORD \
+              --v1-signing-enabled false \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --v4-signing-enabled false \
+              --out "$destination" \
+              "$source"
+            "$APKSIGNER" verify --verbose --print-certs "$destination"
+            if "$AAPT" dump permissions "$destination" | grep -Eq 'android.permission.(INTERNET|ACCESS_WIFI_STATE|CHANGE_WIFI_STATE|RECORD_AUDIO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE)'; then
+              echo "Forbidden network, microphone, or storage permission found in $destination" >&2
+              exit 1
+            fi
+          done
+          (cd release && sha256sum *.apk > "MeshAid-${MESHAID_VERSION}-SHA256.txt")
+
+      - name: Remove restored signing material
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/meshaid-release.jks"
+
+      - name: Attest release provenance
+        uses: actions/attest@36051bcae73b7c2a8a6945a48cbf80953c6baa35 # v4
+        with:
+          subject-path: 'release/*'
+
+      - name: Upload signed release artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MeshAid-${{ env.MESHAID_VERSION }}-signed
+          path: release/*
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Create GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          NOTES="$(find unsigned -type f -name RELEASE_NOTES.md | head -n 1)"
+          test -f "$NOTES"
+          gh release create "$RELEASE_TAG" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "MeshAid ${MESHAID_VERSION} public beta" \
+            --notes-file "$NOTES" \
+            --prerelease

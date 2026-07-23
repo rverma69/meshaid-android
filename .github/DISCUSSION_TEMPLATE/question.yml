@@ -1,0 +1,20 @@
+title: "[Question] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask general MeshAid usage or development questions here. Do not post vulnerabilities, keys, QR contents, identities, private messages, peer IDs, or Bluetooth addresses.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Non-sensitive context
+      description: Include MeshAid version, Android version, and device model when relevant.

@@ -1,0 +1,43 @@
+name: MeshAid feature request
+description: Propose one focused improvement
+labels: [enhancement]
+body:
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched open and closed issues for this proposal.
+          required: true
+        - label: This request contains one focused feature.
+          required: true
+        - label: I considered the privacy, permission, battery, and compatibility impact.
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: Explain the user problem without assuming a particular implementation.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: security
+    attributes:
+      label: Security and compatibility impact
+      description: Note any new permissions, radio metadata, persistent data, protocol changes, or mixed-version behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

@@ -1,0 +1,87 @@
+name: MeshAid bug report
+description: Report a reproducible non-security defect
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing MeshAid. Do not report vulnerabilities, QR contents, keys, identities, private messages, peer IDs, or Bluetooth addresses here. Use the private security-reporting process in SECURITY.md.
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before submitting
+      options:
+        - label: I reproduced this with the latest GitHub prerelease.
+          required: true
+        - label: I searched existing open and closed issues.
+          required: true
+        - label: I removed sensitive identifiers and message content.
+          required: true
+        - label: This report describes one bug, not a vulnerability disclosure.
+          required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: MeshAid version
+      placeholder: 0.4.3
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: Pixel 8, Android 16
+    validations:
+      required: true
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Affected area
+      options:
+        - BLE discovery or connection
+        - Public Lobby
+        - Direct messages
+        - Trusted Circles or QR admission
+        - Revocation or rejoin
+        - Background service or battery
+        - Storage or private-data wipe
+        - User interface
+        - Build or documentation
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+      placeholder: |
+        1. Install the same version on two devices.
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Redacted diagnostics
+      description: Include only minimal logs or screenshots with names, fingerprints, IDs, addresses, QR data, and message content removed.
